@@ -101,11 +101,11 @@ Base URL   https://api.deepseek.com/v1
 网页端直连厂商会受 CORS 限制。有两家默认不放行，所以 `vite.config.ts` 里挂了开发代理：
 
 ```
-/zhipu/api/paas/v4     → https://open.bigmodel.cn
-/opencode/zen/go/v1    → https://opencode.ai
+/zhipu/api/paas/v4              → https://open.bigmodel.cn
+/opencode/inference/openai/v1   → https://opencode.ai
 ```
 
-把 Base URL 填成上面左边的形式即可。**代理只在 `npm run dev` / `npm run preview` 下生效**；打包成 App 后，非流式请求走 `CapacitorHttp`，不受浏览器跨域限制。
+把 Base URL 填成上面左边的形式即可。**代理只在 `npm run dev` / `npm run preview` 下生效**；打包成 App 后，「扫描模型」「测一下能不能连」和非流式请求走原生网络层（`CapacitorHttp`），不受浏览器跨域限制；流式仍先用 `fetch`，被拦会自动退回整段返回。
 
 ## 打包成 Android App
 
