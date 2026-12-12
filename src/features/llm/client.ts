@@ -297,16 +297,55 @@ export async function* chatStreamWithFallback(
   yield { choices: [{ delta: {}, finish_reason: 'stop' }] }
 }
 
+/**
+ * App 里的原生请求（CapacitorHttp）：不经过 WebView 的同源策略，
+ * 所以「扫描模型」「测一下能不能连」也能用在不放行跨域的厂商上。
+ * 只负责把正文解成 JSON，成功与否交给调用方看 status（和 fetch 那套一致）。
+ */
+async function nativeJson(
+  method: 'GET' | 'POST',
+  url: string,
+  headers: Record<string, string> | undefined,
+  data?: unknown
+): Promise<{ status: number; json: unknown; text: string }> {
+  const common = { url, headers, connectTimeout: 15_000, readTimeout: 60_000 }
+  const res = method === 'GET' ? await CapacitorHttp.get(common) : await CapacitorHttp.post({ ...common, data })
+  const raw: unknown = res.data
+  const text = typeof raw === 'string' ? raw : JSON.stringify(raw ?? '')
+  let json: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      json = JSON.parse(raw)
+    } catch {
+      json = null
+    }
+  }
+  return { status: res.status, json, text }
+}
+
 /** 拉模型列表（OpenAI 兼容的 /models）。Opencode Zen、DeepSeek、硅基流动等都支持 */
 export async function listModels(cfg: Pick<LlmConfig, 'baseUrl' | 'apiKey'>): Promise<string[]> {
   if (!cfg.baseUrl) throw new Error('还没填 Base URL')
-  const res = await fetch(joinUrl(cfg.baseUrl, '/models'), {
-    headers: cfg.apiKey ? headers(cfg.apiKey, cfg.baseUrl) : undefined
-  })
-  if (res.status === 401 || res.status === 403) throw new Error('API Key 不对')
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const data = (await res.json()) as { data?: { id?: unknown }[]; models?: { id?: unknown }[] }
-  const raw = data.data ?? data.models ?? []
+  const url = joinUrl(cfg.baseUrl, '/models')
+  const head = cfg.apiKey ? headers(cfg.apiKey, cfg.baseUrl) : undefined
+
+  type ModelList = { data?: { id?: unknown }[]; models?: { id?: unknown }[] }
+  let status: number
+  let payload: ModelList
+  // App 里走原生：OpenCode 这类只放行简单 GET，带 Authorization 的预检会被 404 掉
+  if (Capacitor.isNativePlatform()) {
+    const res = await nativeJson('GET', url, head)
+    status = res.status
+    payload = (res.json ?? {}) as ModelList
+  } else {
+    const res = await fetch(url, { headers: head })
+    status = res.status
+    payload = res.ok ? ((await res.json()) as ModelList) : {}
+  }
+
+  if (status === 401 || status === 403) throw new Error('API Key 不对')
+  if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`)
+  const raw = payload.data ?? payload.models ?? []
   const ids = raw.map(item => item.id).filter((id): id is string => typeof id === 'string' && id.length > 0)
   if (!ids.length) throw new Error('接口没有返回可用的模型')
   return [...new Set(ids)].sort()
@@ -337,29 +376,45 @@ export async function probeProvider(cfg: Pick<LlmConfig, 'baseUrl' | 'apiKey' | 
   if (!cfg.baseUrl) return { ok: false, message: '还没填 Base URL' }
   if (!cfg.apiKey) return { ok: false, message: '还没填 API Key' }
   if (!cfg.model) return { ok: false, message: '还没填模型名' }
+  const native = Capacitor.isNativePlatform()
   try {
-    const res = await fetch(joinUrl(cfg.baseUrl, '/chat/completions'), {
-      method: 'POST',
-      headers: headers(cfg.apiKey, cfg.baseUrl),
-      body: JSON.stringify({
-        model: cfg.model,
-        messages: [{ role: 'user', content: 'ping' }],
-        max_tokens: 1,
-        stream: false
-      })
-    })
-    if (res.ok) {
+    const url = joinUrl(cfg.baseUrl, '/chat/completions')
+    const head = headers(cfg.apiKey, cfg.baseUrl)
+    const body = {
+      model: cfg.model,
+      messages: [{ role: 'user', content: 'ping' }],
+      max_tokens: 1,
+      stream: false
+    }
+
+    let status: number
+    let detail = ''
+    // 和 listModels 一样：App 里走原生，避开跨域预检
+    if (native) {
+      const res = await nativeJson('POST', url, head, body)
+      status = res.status
+      detail = res.text.slice(0, 140)
+    } else {
+      const res = await fetch(url, { method: 'POST', headers: head, body: JSON.stringify(body) })
+      status = res.status
+      if (!res.ok) detail = (await res.text()).slice(0, 140)
+    }
+
+    if (status >= 200 && status < 300) {
       // 相对路径是本机转发，说成「直连」会让人以为填的是厂商地址
       return {
         ok: true,
         message: cfg.baseUrl.startsWith('/') ? '本机转发通了，模型也认' : '可以直连，模型也认'
       }
     }
-    if (res.status === 401 || res.status === 403) return { ok: false, message: '连得上，但 API Key 不对' }
-    const detail = (await res.text()).slice(0, 140)
-    return { ok: false, message: `HTTP ${res.status}：${detail}` }
+    if (status === 401 || status === 403) return { ok: false, message: '连得上，但 API Key 不对' }
+    return { ok: false, message: `HTTP ${status}：${detail}` }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
-    return { ok: false, message: `请求被拦或网络不通（${detail}）。多半是该厂商不允许跨域` }
+    // App 里已经是原生请求，再报错就不是跨域，多半是网络或地址的问题
+    return {
+      ok: false,
+      message: native ? `连不上（${detail}）` : `请求被拦或网络不通（${detail}）。多半是该厂商不允许跨域`
+    }
   }
 }

@@ -7,9 +7,9 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 
 /**
  * 只给网页形态用的转发：有些厂商不放行浏览器跨域，直连会被拦。
- * 在设置页把 Base URL 填成 /zhipu/api/paas/v4 或 /opencode/zen/go/v1，请求就经这里转出去。
+ * 在设置页把 Base URL 填成 /zhipu/api/paas/v4 或 /opencode/inference/openai/v1，请求就经这里转出去。
  * dev 和 preview 都要挂（有人用 `npm run preview` 看构建产物，那种情况下 /zhipu 也得通）。
- * 打包成 APK 后不需要它（非流式请求走 CapacitorHttp）。
+ * 打包成 APK 后不需要它（请求走 CapacitorHttp）。
  */
 const proxy = {
   '/zhipu': {

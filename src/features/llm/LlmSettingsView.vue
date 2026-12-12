@@ -45,8 +45,8 @@ const PRESETS = [
   { name: '智谱 GLM-4.6', baseUrl: ZHIPU_BASE, model: 'glm-4.6', vision: false },
   // OpenCode 只放行 GET 跨域（/models 能扫），POST 的预检是 404，浏览器里必须走本机转发
   {
-    name: 'OpenCode Go（本机代理）',
-    baseUrl: '/opencode/zen/go/v1',
+    name: 'OpenCode（本机代理）',
+    baseUrl: '/opencode/inference/openai/v1',
     model: 'deepseek-v4.1-flash',
     vision: false
   }
