@@ -295,28 +295,6 @@ const sourceText = (source: number) => (source === 1 ? '模型' : source === 2 ?
       </ul>
       <div v-if="active.length" class="task-hint">点圆圈直接完成，点这一行还能关提醒或删除。</div>
 
-      <template v-if="doneTasks.length">
-        <div class="section-title">已完成</div>
-        <ul class="task-list indent">
-          <li
-            v-for="task in recentDone"
-            :key="task.id"
-            class="task-row"
-            @click="sheetId = task.id"
-          >
-            <span class="task-icon"><TaskIcon :icon="task.icon" :fallback="firstChar(task.title)" :size="26" /></span>
-            <div class="task-main">
-              <div class="task-title off">{{ task.title }}</div>
-              <div class="task-sub">{{ intervalText(task) }}</div>
-            </div>
-            <span class="due-chip done">已完成</span>
-          </li>
-        </ul>
-        <button v-if="doneTasks.length > 3" class="more-link" @click="listMode = 'done'">
-          查看全部 {{ doneTasks.length }} 个已完成
-        </button>
-      </template>
-
       <div class="section-title">最近做完的</div>
       <ul class="list card log-list">
         <li v-if="!logs.length" class="empty" style="padding: 16px 0">还没有完成记录</li>
@@ -338,6 +316,28 @@ const sourceText = (source: number) => (source === 1 ? '模型' : source === 2 ?
       <button v-if="logs.length > 3" class="more-link" @click="listMode = 'logs'">
         查看全部 {{ logs.length }} 条记录
       </button>
+
+      <template v-if="doneTasks.length">
+        <div class="section-title">已完成</div>
+        <ul class="task-list indent">
+          <li
+            v-for="task in recentDone"
+            :key="task.id"
+            class="task-row"
+            @click="sheetId = task.id"
+          >
+            <span class="task-icon"><TaskIcon :icon="task.icon" :fallback="firstChar(task.title)" :size="26" /></span>
+            <div class="task-main">
+              <div class="task-title off">{{ task.title }}</div>
+              <div class="task-sub">{{ intervalText(task) }}</div>
+            </div>
+            <span class="due-chip done">已完成</span>
+          </li>
+        </ul>
+        <button v-if="doneTasks.length > 3" class="more-link" @click="listMode = 'done'">
+          查看全部 {{ doneTasks.length }} 个已完成
+        </button>
+      </template>
 
       <div class="section-title">从模板开始</div>
       <div class="chips">
