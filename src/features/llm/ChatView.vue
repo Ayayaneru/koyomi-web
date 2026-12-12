@@ -239,6 +239,8 @@ const sending = ref(false)
 const bodyRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 let controller: AbortController | null = null
+/** 页面还在不在：离开对话页不打断这一轮请求，但界面已经没了，工具确认不能再弹 */
+let alive = true
 let seq = 0
 
 /**
@@ -355,6 +357,9 @@ function push(kind: BubbleKind, text: string, extra: Partial<Bubble> = {}): Bubb
 }
 
 async function confirmTool(reqs: ConfirmRequest[]): Promise<boolean> {
+  // 已经离开对话页：这一轮还在后台跑，但没有界面能点「允许」，
+  // 按「你取消了」处理，别把确认框弹到别的页面上
+  if (!alive) return false
   const multi = reqs.length > 1
   const body = reqs
     .map((req, index) => {
@@ -528,7 +533,9 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 onUnmounted(() => {
-  controller?.abort()
+  // 2026-12：离开对话页不再 abort 这一轮。回复在后台跑完、照常写进会话，
+  // 回来从「历史对话」里能看到完整的一条；代价是这一轮的过程看不到。
+  alive = false
   window.removeEventListener('resize', autoGrow)
 })
 
